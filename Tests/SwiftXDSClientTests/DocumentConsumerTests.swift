@@ -49,6 +49,10 @@ import SwiftXDSTestRegistry
             #expect(none.response.isSuccess && none.objects.documentEntries.isEmpty)
             let missing = try await h.client.findDocumentsByReferenceId(patientId: patient, referenceIds: [], registry: h.server.url)
             #expect(!missing.response.isSuccess)
+            #expect(missing.response.errors.map(\.errorCode) == [XDSErrorCode.storedQueryMissingParam])
+            let refs = try await h.client.findDocumentsByReferenceId(patientId: patient, referenceIds: [study], returnType: .objectRef,
+                                                                     registry: h.server.url)
+            #expect(refs.objects.documentEntries.isEmpty && refs.objects.objectRefs.count == 1)
         }
     }
 
