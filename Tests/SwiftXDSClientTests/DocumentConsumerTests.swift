@@ -31,6 +31,27 @@ import SwiftXDSTestRegistry
         }
     }
 
+    @Test func foundByReferenceIdAmongThePatientsDocuments() async throws {
+        let study = "1.2.3.4.5^^^&1.2.250.1.999.9&ISO^urn:ihe:iti:xds:2016:studyInstanceUID"
+        try await withHarness { h in
+            var linked = manifestSubmission()
+            linked.documentEntries[0].referenceIds = [study]
+            let other = manifestSubmission()
+            for submission in [linked, other] {
+                #expect(try await h.client.provideAndRegister(submission, documents: [XDSDocument(entryUUID: "Document01", data: kos)],
+                                                              to: h.server.url).isSuccess)
+            }
+            let found = try await h.client.findDocumentsByReferenceId(patientId: patient, referenceIds: [study], registry: h.server.url)
+            #expect(found.response.isSuccess)
+            #expect(found.objects.documentEntries.map(\.uniqueId) == [linked.documentEntries[0].uniqueId])
+            let none = try await h.client.findDocumentsByReferenceId(patientId: patient, referenceIds: ["9.9^^^&1.2.250.1.999.9&ISO^urn:ihe:iti:xds:2016:studyInstanceUID"],
+                                                                     registry: h.server.url)
+            #expect(none.response.isSuccess && none.objects.documentEntries.isEmpty)
+            let missing = try await h.client.findDocumentsByReferenceId(patientId: patient, referenceIds: [], registry: h.server.url)
+            #expect(!missing.response.isSuccess)
+        }
+    }
+
     @Test func retrievedDocumentsCanGoToFiles() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("swiftxds-test-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

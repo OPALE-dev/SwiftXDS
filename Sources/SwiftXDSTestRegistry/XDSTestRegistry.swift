@@ -378,6 +378,8 @@ public actor XDSTestRegistry {
             switch q.id.lowercased() {
             case XDSStoredQueryID.findDocuments:
                 found = try findDocuments(q)
+            case XDSStoredQueryID.findDocumentsByReferenceId:
+                found = try findDocumentsByReferenceId(q)
             case XDSStoredQueryID.getDocuments:
                 found = try getDocuments(q)
             case XDSStoredQueryID.getSubmissionSetAndContents:
@@ -434,6 +436,16 @@ public actor XDSTestRegistry {
         }
         let found = documentEntries.values.filter { $0.patientId == patient && filter.matches($0) }
         return XDSObjectList(documentEntries: found.sorted { $0.entryUUID < $1.entryUUID })
+    }
+
+    /// Exact match of one `referenceIdList` value; wildcards are not simulated.
+    func findDocumentsByReferenceId(_ q: XDSStoredQuery) throws -> XDSObjectList {
+        let name = "$XDSDocumentEntryReferenceIdList"
+        let wanted: Set<String>
+        do { wanted = Set(try q.values(name).flatMap { $0 }) } catch { throw RegistryError(XDSErrorCode.registryError, "\(error)", location: name) }
+        guard !wanted.isEmpty else { throw RegistryError(XDSErrorCode.storedQueryMissingParam, "\(name) required", location: name) }
+        let found = try findDocuments(q).documentEntries.filter { !wanted.isDisjoint(with: $0.referenceIds) }
+        return XDSObjectList(documentEntries: found)
     }
 
     func getDocuments(_ q: XDSStoredQuery) throws -> XDSObjectList {

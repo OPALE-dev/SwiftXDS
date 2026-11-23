@@ -52,6 +52,23 @@ import Testing
         #expect(try XDSDocumentFilter(query: read) == filter)
     }
 
+    @Test func findDocumentsByReferenceIdCarriesTheReferenceIdList() throws {
+        let study = "1.2.3.4.5^^^&1.2.250.1.213.4.5.1.99&ISO^urn:ihe:iti:xds:2016:studyInstanceUID"
+        let like = "1.2.3.4.5^^^%^urn:ihe:iti:xds:2016:studyInstanceUID"
+        var filter = XDSDocumentFilter()
+        filter.formatCodes = [XDSCode(code: "1.2.840.10008.5.1.4.1.1.88.59", codingScheme: "1.2.840.10008.2.6.1", localizedDisplayName: [])]
+        let q = XDSStoredQuery.findDocumentsByReferenceId(patientId: patient, referenceIds: [study, like], filter)
+        let xml = try XMLWriter.string(q.element)
+        #expect(xml.contains(#"id="urn:uuid:12941a89-e02e-4be5-967c-ce4bfc8fe492""#))
+        #expect(xml.contains("$XDSDocumentEntryReferenceIdList"))
+        // Values are sent as given, the wildcard form included, quoted in one list.
+        #expect(xml.contains("('1.2.3.4.5^^^&amp;1.2.250.1.213.4.5.1.99&amp;ISO^urn:ihe:iti:xds:2016:studyInstanceUID','1.2.3.4.5^^^%^urn:ihe:iti:xds:2016:studyInstanceUID')"))
+        #expect(xml.contains("('1.2.840.10008.5.1.4.1.1.88.59^^1.2.840.10008.2.6.1')"))
+        let read = try XDSStoredQuery(element: XMLReader.parse(xml))
+        #expect(read == q)
+        #expect(try read.values("$XDSDocumentEntryReferenceIdList") == [[study, like]])
+    }
+
     @Test func filterMatching() throws {
         var d = XDSDocumentEntry(entryUUID: "urn:uuid:5e1f1c1a-0000-4000-8000-000000000001", uniqueId: "1.2", patientId: patient, mimeType: "x/y")
         d.availabilityStatus = .approved

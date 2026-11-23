@@ -71,6 +71,14 @@ extension XDSClient {
         try await query(.findDocuments(patientId: patientId, filter, returnType: returnType), registry: registry)
     }
 
+    /// FindDocumentsByReferenceId for a patient: documents linked by one of `referenceIds`.
+    public func findDocumentsByReferenceId(patientId: CXIdentifier, referenceIds: [String],
+                                           _ filter: XDSDocumentFilter = XDSDocumentFilter(),
+                                           returnType: XDSReturnType = .leafClass, registry: URL) async throws -> XDSQueryResponse {
+        try await query(.findDocumentsByReferenceId(patientId: patientId, referenceIds: referenceIds, filter, returnType: returnType),
+                        registry: registry)
+    }
+
     /// Document Consumer: Retrieve Document Set (ITI-43). One unusable `DocumentResponse` does not
     /// discard the others: it is listed in `problems`.
     public func retrieve(_ requests: [XDSDocumentRequest], from repository: URL) async throws -> XDSRetrieveResult {

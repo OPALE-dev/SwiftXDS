@@ -53,7 +53,7 @@ change the API.
 | MTOM/XOP writer and streaming reader | Done |
 | XDS metadata, ebRIM 3.0, registry responses, validation by actor | Done |
 | ITI-41 Provide and Register (Document Source) over HTTP | Done |
-| ITI-18 Registry Stored Query (FindDocuments, GetDocuments, GetSubmissionSetAndContents; any query by ID) and ITI-43 Retrieve Document Set (Document Consumer) | Done |
+| ITI-18 Registry Stored Query (FindDocuments, FindDocumentsByReferenceId, GetDocuments, GetSubmissionSetAndContents; any query by ID) and ITI-43 Retrieve Document Set (Document Consumer) | Done |
 | Replacement (RPLC) and ITI-57 status updates (Approved ↔ Deprecated) | Done |
 | ITI-57 metadata updates (new versions) | Planned |
 | Test registry and repository, HTTP test server (ITI-41 with RPLC, ITI-18, ITI-43, ITI-57 status updates) | Done |

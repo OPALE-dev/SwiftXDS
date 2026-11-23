@@ -173,6 +173,19 @@ public struct XDSStoredQuery: Hashable, Sendable {
                        returnType: returnType)
     }
 
+    /// FindDocumentsByReferenceId (ITI TF-2 §3.18.4.1.2.3.7.14): the patient's documents whose
+    /// `referenceIdList` holds one of `referenceIds` (CXi values, ORed), with the FindDocuments filter.
+    /// Values are sent as given: a registry may accept a national wildcard form, SwiftXDS does not add one.
+    public static func findDocumentsByReferenceId(patientId: CXIdentifier, referenceIds: [String],
+                                                  _ filter: XDSDocumentFilter = XDSDocumentFilter(),
+                                                  returnType: XDSReturnType = .leafClass) -> XDSStoredQuery {
+        XDSStoredQuery(id: XDSStoredQueryID.findDocumentsByReferenceId,
+                       parameters: [XDSSlot(name: "$XDSDocumentEntryPatientId", values: [XDSQueryValue.string(patientId.description)]),
+                                    XDSSlot(name: "$XDSDocumentEntryReferenceIdList", values: [XDSQueryValue.list(referenceIds)])]
+                       + filter.parameters,
+                       returnType: returnType)
+    }
+
     /// GetDocuments by `entryUUID`.
     public static func getDocuments(entryUUIDs: [String], returnType: XDSReturnType = .leafClass, homeCommunityId: String? = nil) -> XDSStoredQuery {
         XDSStoredQuery(id: XDSStoredQueryID.getDocuments, parameters: [XDSSlot(name: "$XDSDocumentEntryEntryUUID", values: [XDSQueryValue.list(entryUUIDs)])]
