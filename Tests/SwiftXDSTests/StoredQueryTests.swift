@@ -184,6 +184,9 @@ import Testing
         #expect(XDSValidator.validate(update, as: .updateDocumentSet).map(\.attribute).contains("targetObject"))
         update = XDSObjectList.statusUpdate([target], in: set, from: .approved, to: .submitted)
         #expect(XDSValidator.validate(update, as: .updateDocumentSet).map(\.attribute) == ["NewStatus"])
+        // A state of the affinity domain is never reached through ITI-57.
+        update = XDSObjectList.statusUpdate([target], in: set, from: .approved, to: XDSAvailabilityStatus(rawValue: "urn:asip:ci-sis:2010:StatusType:Archived")!)
+        #expect(XDSValidator.validate(update, as: .updateDocumentSet).map(\.attribute) == ["NewStatus"])
     }
 
     @Test func replacementPointsFromTheNewDocument() {

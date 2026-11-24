@@ -56,6 +56,51 @@ import SwiftXDSTestRegistry
         }
     }
 
+    /// A state of the affinity domain (here the French DMP's Archived) is read back as such, found only
+    /// when asked for, and never makes a whole answer unreadable.
+    @Test func aDomainStatusIsReadAndFoundOnlyWhenAskedFor() async throws {
+        let archived = try #require(XDSAvailabilityStatus(rawValue: "urn:asip:ci-sis:2010:StatusType:Archived"))
+        #expect(!archived.isStandard && XDSAvailabilityStatus.approved.isStandard)
+        #expect(archived.description == archived.rawValue && XDSAvailabilityStatus.approved.description == "approved")
+        #expect(XDSAvailabilityStatus(rawValue: "Archived") == nil && XDSAvailabilityStatus(rawValue: "urn:a b") == nil)
+        try await withHarness { h in
+            let first = manifestSubmission(), second = manifestSubmission()
+            for submission in [first, second] {
+                #expect(try await h.client.provideAndRegister(submission, documents: [XDSDocument(entryUUID: "Document01", data: kos)],
+                                                              to: h.server.url).isSuccess)
+            }
+            let entry = try #require(await h.registry.documentEntries.values.first { $0.uniqueId == first.documentEntries[0].uniqueId })
+            #expect(await h.registry.setDomainStatus(archived, of: entry.entryUUID))
+            let current = try await h.client.findDocuments(patientId: patient, registry: h.server.url)
+            #expect(current.objects.documentEntries.map(\.uniqueId) == [second.documentEntries[0].uniqueId])
+            let both = try await h.client.findDocuments(patientId: patient, XDSDocumentFilter(status: [.approved, archived]), registry: h.server.url)
+            #expect(both.response.isSuccess && both.objects.documentEntries.count == 2)
+            #expect(both.objects.documentEntries.first { $0.entryUUID == entry.entryUUID }?.availabilityStatus == archived)
+        }
+    }
+
+    /// Documents submitted within a period (§3.18.4.1.2.3.7.2): FindSubmissionSets, then GetAssociations
+    /// for their HasMember targets.
+    @Test func submissionSetsOfAPeriodLeadToTheirDocuments() async throws {
+        try await withHarness { h in
+            let submission = manifestSubmission()
+            #expect(try await h.client.provideAndRegister(submission, documents: [XDSDocument(entryUUID: "Document01", data: kos)], to: h.server.url).isSuccess)
+            let set = try #require(await h.registry.submissionSets.values.first)
+            let time = try #require(set.submissionTime)
+            let within = try await h.client.query(.findSubmissionSets(patientId: patient, submissionTime: XDSTimeRange(from: time)), registry: h.server.url)
+            #expect(within.response.isSuccess && within.objects.submissionSets.map(\.entryUUID) == [set.entryUUID])
+            let later = XDSDateTime(try #require(time.date).addingTimeInterval(1))
+            let after = try await h.client.query(.findSubmissionSets(patientId: patient, submissionTime: XDSTimeRange(from: later)), registry: h.server.url)
+            #expect(after.response.isSuccess && after.objects.submissionSets.isEmpty)
+            let links = try await h.client.query(.getAssociations(uuids: [set.entryUUID]), registry: h.server.url)
+            let targets = links.objects.associations.filter { $0.type == .hasMember && $0.source == set.entryUUID }.map(\.target)
+            let documents = try await h.client.query(.getDocuments(entryUUIDs: targets), registry: h.server.url)
+            #expect(documents.objects.documentEntries.map(\.uniqueId) == [submission.documentEntries[0].uniqueId])
+            let missing = try await h.client.query(XDSStoredQuery(id: XDSStoredQueryID.findSubmissionSets), registry: h.server.url)
+            #expect(missing.response.errors.map(\.errorCode) == [XDSErrorCode.storedQueryMissingParam])
+        }
+    }
+
     @Test func retrievedDocumentsCanGoToFiles() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("swiftxds-test-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

@@ -187,6 +187,28 @@ public struct XDSStoredQuery: Hashable, Sendable {
                        returnType: returnType)
     }
 
+    /// FindSubmissionSets (ITI TF-2 §3.18.4.1.2.3.7.2): the patient's submission sets in the given
+    /// states, submitted within `submissionTime` (`From` included, `To` excluded) when it is given.
+    public static func findSubmissionSets(patientId: CXIdentifier, submissionTime: XDSTimeRange? = nil,
+                                          status: [XDSAvailabilityStatus] = [.approved], sourceIds: [String] = [],
+                                          contentTypeCodes: [XDSCode] = [], returnType: XDSReturnType = .leafClass) -> XDSStoredQuery {
+        var parameters = [XDSSlot(name: "$XDSSubmissionSetPatientId", values: [XDSQueryValue.string(patientId.description)]),
+                          XDSSlot(name: "$XDSSubmissionSetStatus", values: [XDSQueryValue.list(status.map(\.rawValue))])]
+        if !sourceIds.isEmpty { parameters.append(XDSSlot(name: "$XDSSubmissionSetSourceId", values: [XDSQueryValue.list(sourceIds)])) }
+        if let from = submissionTime?.from { parameters.append(XDSSlot(name: "$XDSSubmissionSetSubmissionTimeFrom", values: [from.value])) }
+        if let to = submissionTime?.to { parameters.append(XDSSlot(name: "$XDSSubmissionSetSubmissionTimeTo", values: [to.value])) }
+        if !contentTypeCodes.isEmpty {
+            parameters.append(XDSSlot(name: "$XDSSubmissionSetContentType", values: [XDSQueryValue.list(contentTypeCodes.map(XDSQueryValue.code))]))
+        }
+        return XDSStoredQuery(id: XDSStoredQueryID.findSubmissionSets, parameters: parameters, returnType: returnType)
+    }
+
+    /// GetAssociations (ITI TF-2 §3.18.4.1.2.3.7.7): the associations whose source or target is one of `uuids`.
+    public static func getAssociations(uuids: [String], homeCommunityId: String? = nil) -> XDSStoredQuery {
+        XDSStoredQuery(id: XDSStoredQueryID.getAssociations, parameters: [XDSSlot(name: "$uuid", values: [XDSQueryValue.list(uuids)])]
+                       + home(homeCommunityId), returnType: .leafClass, homeCommunityId: homeCommunityId)
+    }
+
     /// GetDocuments by `entryUUID`.
     public static func getDocuments(entryUUIDs: [String], returnType: XDSReturnType = .leafClass, homeCommunityId: String? = nil) -> XDSStoredQuery {
         XDSStoredQuery(id: XDSStoredQueryID.getDocuments, parameters: [XDSSlot(name: "$XDSDocumentEntryEntryUUID", values: [XDSQueryValue.list(entryUUIDs)])]

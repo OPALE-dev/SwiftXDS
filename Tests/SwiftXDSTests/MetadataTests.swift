@@ -473,9 +473,13 @@ enum Canonical {
         #expect(throws: XDSMetadataError.invalidValue(attribute: slot, value: value)) { try XDSDocumentEntry(element: e) }
     }
 
+    /// A status that is not a URN is an error; a URN outside ITI TF-3 is a state of the affinity
+    /// domain, read as such (the French DMP's Archived).
     @Test func invalidStatusAndPatientAreErrors() throws {
-        let e = try Self.entry { $0.setAttribute(XName("status"), "urn:example:Unknown") }
-        #expect(throws: XDSMetadataError.invalidValue(attribute: "status", value: "urn:example:Unknown")) { try XDSDocumentEntry(element: e) }
+        let e = try Self.entry { $0.setAttribute(XName("status"), "Unknown") }
+        #expect(throws: XDSMetadataError.invalidValue(attribute: "status", value: "Unknown")) { try XDSDocumentEntry(element: e) }
+        let domain = try Self.entry { $0.setAttribute(XName("status"), "urn:example:Archived") }
+        #expect(try XDSDocumentEntry(element: domain).availabilityStatus?.rawValue == "urn:example:Archived")
         var list = try objectList()
         list.documentEntries[0].patientId = nil
         var element = list.documentEntries[0].element

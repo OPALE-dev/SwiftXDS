@@ -38,12 +38,43 @@ public enum XDSScheme {
     public static let associationType = "urn:oasis:names:tc:ebxml-regrep:ObjectType:RegistryObject:Association"
 }
 
-/// Availability of a registry object.
-public enum XDSAvailabilityStatus: String, Sendable, Hashable, CaseIterable {
-    case approved = "urn:oasis:names:tc:ebxml-regrep:StatusType:Approved"
-    case deprecated = "urn:oasis:names:tc:ebxml-regrep:StatusType:Deprecated"
+/// Availability of a registry object: the ebRIM states of ITI TF-3, or a state of an affinity
+/// domain (for example `urn:asip:ci-sis:2010:StatusType:Archived` in the French DMP), which a
+/// registry may return and a query may ask for. Metadata Update (ITI-57) still moves between
+/// Approved and Deprecated only (`XDSValidator`).
+public struct XDSAvailabilityStatus: RawRepresentable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+    public let rawValue: String
+
+    /// Any URN without whitespace, quotes or angle brackets, at most 256 characters; nil otherwise.
+    public init?(rawValue: String) {
+        guard (5...256).contains(rawValue.utf8.count), rawValue.lowercased().hasPrefix("urn:"),
+              !rawValue.contains(where: { $0.isWhitespace || $0 == "'" || $0 == "\"" || $0 == "<" || $0 == ">" })
+        else { return nil }
+        self.rawValue = rawValue
+    }
+
+    private init(standard rawValue: String) { self.rawValue = rawValue }
+
+    public static let approved = XDSAvailabilityStatus(standard: "urn:oasis:names:tc:ebxml-regrep:StatusType:Approved")
+    public static let deprecated = XDSAvailabilityStatus(standard: "urn:oasis:names:tc:ebxml-regrep:StatusType:Deprecated")
     /// Transient state during a submission.
-    case submitted = "urn:oasis:names:tc:ebxml-regrep:StatusType:Submitted"
+    public static let submitted = XDSAvailabilityStatus(standard: "urn:oasis:names:tc:ebxml-regrep:StatusType:Submitted")
+
+    /// The ebRIM states of ITI TF-3; a domain state is not among them.
+    public static let allCases: [XDSAvailabilityStatus] = [.approved, .deprecated, .submitted]
+
+    /// Whether this is one of the ebRIM states of ITI TF-3.
+    public var isStandard: Bool { Self.allCases.contains(self) }
+
+    /// `approved`, `deprecated` or `submitted` for the ebRIM states; the URN itself for a domain state.
+    public var description: String {
+        switch self {
+        case .approved: "approved"
+        case .deprecated: "deprecated"
+        case .submitted: "submitted"
+        default: rawValue
+        }
+    }
 }
 
 /// Association types between registry objects (ITI TF-3 §4.2.2).

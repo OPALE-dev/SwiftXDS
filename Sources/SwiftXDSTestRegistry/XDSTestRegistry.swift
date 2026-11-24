@@ -4,7 +4,8 @@ import SwiftXDSClient
 import SwiftXDSSOAP
 
 /// An XDS.b registry and repository in memory, for tests and simulators. It answers ITI-41 (with
-/// replacement), ITI-18 (FindDocuments, GetDocuments, GetSubmissionSetAndContents), ITI-43 and
+/// replacement), ITI-18 (FindDocuments, FindDocumentsByReferenceId, FindSubmissionSets, GetDocuments,
+/// GetAssociations, GetSubmissionSetAndContents), ITI-43 and
 /// ITI-57 (status updates) with the checks of ITI TF-2 and TF-3 that a client can be expected to
 /// meet; it is not a production registry.
 public actor XDSTestRegistry {
@@ -43,6 +44,15 @@ public actor XDSTestRegistry {
     }
 
     public func setKnownPatients(_ patients: Set<CXIdentifier>?) { knownPatients = patients }
+
+    /// Puts a DocumentEntry in a state of the affinity domain (for example the French DMP's
+    /// `Archived`), as the domain's own registry does outside ITI-57. Returns false for an unknown entry.
+    @discardableResult
+    public func setDomainStatus(_ status: XDSAvailabilityStatus, of entryUUID: String) -> Bool {
+        guard documentEntries[entryUUID] != nil else { return false }
+        documentEntries[entryUUID]?.availabilityStatus = status
+        return true
+    }
 
     /// Registers an On-Demand DocumentEntry, as a document source would with ITI-61, which the
     /// registry does not simulate: the target of an `IsSnapshotOf`. Returns its `entryUUID`.
@@ -384,6 +394,10 @@ public actor XDSTestRegistry {
                 found = try getDocuments(q)
             case XDSStoredQueryID.getSubmissionSetAndContents:
                 found = try submissionSetAndContents(q)
+            case XDSStoredQueryID.findSubmissionSets:
+                found = try findSubmissionSets(q)
+            case XDSStoredQueryID.getAssociations:
+                found = try getAssociations(q)
             case let id where XDSStoredQueryID.all.contains(id):
                 throw RegistryError(XDSErrorCode.registryError, "stored query \(q.id) is not simulated by XDSTestRegistry")
             default:
@@ -455,6 +469,52 @@ public actor XDSTestRegistry {
         return XDSObjectList(documentEntries: found.sorted { $0.entryUUID < $1.entryUUID })
     }
 
+    /// FindSubmissionSets: patient and status required; source and submission time filters; content
+    /// type codes are not simulated.
+    func findSubmissionSets(_ q: XDSStoredQuery) throws -> XDSObjectList {
+        let patientName = "$XDSSubmissionSetPatientId", statusName = "$XDSSubmissionSetStatus"
+        guard let raw = try single(q, patientName) else {
+            throw RegistryError(XDSErrorCode.storedQueryMissingParam, "\(patientName) required", location: patientName)
+        }
+        guard let patient = CXIdentifier(raw) else {
+            throw RegistryError(XDSErrorCode.registryError, "\(patientName): '\(raw)' is not a CX", location: patientName)
+        }
+        let statuses: [XDSAvailabilityStatus]
+        do {
+            statuses = try q.values(statusName).flatMap { $0 }.map { v in
+                guard let s = XDSAvailabilityStatus(rawValue: v) else { throw RegistryError(XDSErrorCode.registryError, "unknown status '\(v)'", location: statusName) }
+                return s
+            }
+        } catch let error as RegistryError { throw error } catch { throw RegistryError(XDSErrorCode.registryError, "\(error)", location: statusName) }
+        guard !statuses.isEmpty else { throw RegistryError(XDSErrorCode.storedQueryMissingParam, "\(statusName) required", location: statusName) }
+        let sources: Set<String>
+        do { sources = Set(try q.values("$XDSSubmissionSetSourceId").flatMap { $0 }) } catch {
+            throw RegistryError(XDSErrorCode.registryError, "\(error)", location: "$XDSSubmissionSetSourceId")
+        }
+        func time(_ name: String) throws -> XDSDateTime? {
+            guard let v = try single(q, name) else { return nil }
+            guard let t = XDSDateTime(v) else { throw RegistryError(XDSErrorCode.registryError, "\(name): '\(v)' is not a DTM", location: name) }
+            return t
+        }
+        let range = XDSTimeRange(from: try time("$XDSSubmissionSetSubmissionTimeFrom"), to: try time("$XDSSubmissionSetSubmissionTimeTo"))
+        let found = submissionSets.values.filter { set in
+            set.patientId == patient && statuses.contains { $0 == set.availabilityStatus }
+                && (sources.isEmpty || sources.contains(set.sourceId))
+                && (range.from == nil && range.to == nil || range.contains(set.submissionTime))
+        }
+        return XDSObjectList(submissionSets: found.sorted { $0.entryUUID < $1.entryUUID })
+    }
+
+    /// GetAssociations: the associations whose source or target is one of `$uuid`.
+    func getAssociations(_ q: XDSStoredQuery) throws -> XDSObjectList {
+        let name = "$uuid"
+        let wanted: Set<String>
+        do { wanted = Set(try q.values(name).flatMap { $0 }) } catch { throw RegistryError(XDSErrorCode.registryError, "\(error)", location: name) }
+        guard !wanted.isEmpty else { throw RegistryError(XDSErrorCode.storedQueryMissingParam, "\(name) required", location: name) }
+        let found = associations.values.filter { wanted.contains($0.source) || wanted.contains($0.target) }
+        return XDSObjectList(associations: found.sorted { $0.id < $1.id })
+    }
+
     func submissionSetAndContents(_ q: XDSStoredQuery) throws -> XDSObjectList {
         let (name, values) = try oneOf(q, "$XDSSubmissionSetEntryUUID", "$XDSSubmissionSetUniqueId")
         guard values.count == 1 else { throw RegistryError(XDSErrorCode.storedQueryParamNumber, "\(name) takes one value", location: name) }
@@ -462,7 +522,8 @@ public actor XDSTestRegistry {
             return XDSObjectList()
         }
         var filter = try XDSDocumentFilter(query: q)
-        filter.status = XDSAvailabilityStatus.allCases
+        // Every state, the domain's own included: the set's contents whatever their status.
+        filter.status = Array(Set(documentEntries.values.compactMap(\.availabilityStatus)))
         let members = associations.values.filter { $0.type == .hasMember && $0.source == set.entryUUID }
         let documents = members.compactMap { documentEntries[$0.target] }.filter { filter.matches($0) }
         let folders = members.compactMap { self.folders[$0.target] }
